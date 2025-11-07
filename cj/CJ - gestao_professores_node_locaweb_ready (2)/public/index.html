@@ -1,0 +1,162 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Gestão de Professores - Horários e Compromissos</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="p-4">
+  <div class="container">
+    <h1>Gestão de Professores</h1>
+
+    <div id="login-area" style="max-width:640px;">
+      <h4>Login</h4>
+      <form id="form-login">
+        <input class="form-control mb-2" name="email" placeholder="Email" required>
+        <input class="form-control mb-2" name="senha" type="password" placeholder="Senha" required>
+        <button class="btn btn-success">Entrar</button>
+      </form>
+      <hr>
+      <h5>Registrar usuário</h5>
+      <form id="form-register">
+        <input class="form-control mb-2" name="nome" placeholder="Nome" required>
+        <input class="form-control mb-2" name="email" placeholder="Email" required>
+        <input class="form-control mb-2" name="senha" type="password" placeholder="Senha" required>
+        <button class="btn btn-outline-primary">Registrar</button>
+      </form>
+    </div>
+
+    <div id="main" style="display:none;">
+      <p><button id="btn-logout" class="btn btn-secondary btn-sm">Logout</button></p>
+      <h3>Professores</h3>
+      <div id="professores-list"></div>
+
+      <h4>Compromissos</h4>
+      <div id="compromissos-list"></div>
+
+      <h5>Novo Professor</h5>
+      <form id="form-professor" class="mb-3">
+        <input class="form-control mb-2" name="nome" placeholder="Nome" required>
+        <input class="form-control mb-2" name="email" placeholder="Email">
+        <input class="form-control mb-2" name="departamento" placeholder="Departamento">
+        <input class="form-control mb-2" name="telefone" placeholder="Telefone">
+        <button class="btn btn-primary">Salvar Professor</button>
+      </form>
+
+      <h5>Novo Compromisso</h5>
+      <form id="form-compromisso" class="mb-3">
+        <select name="professor_id" class="form-control mb-2" required></select>
+        <input class="form-control mb-2" name="tipo" placeholder="Tipo (Aula, Reunião, etc.)">
+        <input class="form-control mb-2" name="titulo" placeholder="Título">
+        <input class="form-control mb-2" name="data_hora_inicio" type="datetime-local" required>
+        <input class="form-control mb-2" name="data_hora_fim" type="datetime-local" required>
+        <textarea class="form-control mb-2" name="descricao" placeholder="Descrição"></textarea>
+        <button class="btn btn-success">Salvar Compromisso</button>
+      </form>
+    </div>
+  </div>
+
+<script>
+const api = (path, opts={})=>{
+  const token = localStorage.getItem('token');
+  const headers = opts.headers || {};
+  if(token) headers['Authorization'] = 'Bearer ' + token;
+  return fetch('/api/' + path, {...opts, headers}).then(r=>r.json());
+};
+
+const formLogin = document.getElementById('form-login');
+const formRegister = document.getElementById('form-register');
+const main = document.getElementById('main');
+const loginArea = document.getElementById('login-area');
+
+formLogin.addEventListener('submit', async (e)=>{
+  e.preventDefault();
+  const fd = new FormData(formLogin);
+  const body = {email: fd.get('email'), senha: fd.get('senha')};
+  const res = await fetch('/api/usuarios/login', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+  const data = await res.json();
+  if(data.token){ localStorage.setItem('token', data.token); showMain(); } else alert(data.error || 'Erro');
+});
+
+formRegister.addEventListener('submit', async (e)=>{
+  e.preventDefault();
+  const fd = new FormData(formRegister);
+  const body = {nome: fd.get('nome'), email: fd.get('email'), senha: fd.get('senha')};
+  const res = await fetch('/api/usuarios/register', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+  const data = await res.json();
+  if(data.id) alert('Registrado com sucesso. Faça login.'); else alert(data.error || 'Erro');
+});
+
+document.getElementById('btn-logout').addEventListener('click', ()=>{
+  localStorage.removeItem('token'); location.reload();
+});
+
+async function showMain(){
+  loginArea.style.display='none';
+  main.style.display='block';
+  await loadProfessores();
+  await loadCompromissos();
+  populateProfessorSelect();
+}
+
+async function loadProfessores(){
+  const res = await api('professores');
+  if(res.error){ alert(res.error); localStorage.removeItem('token'); location.reload(); return; }
+  const container = document.getElementById('professores-list');
+  container.innerHTML = '';
+  res.forEach(p=>{
+    const el = document.createElement('div');
+    el.className = 'card mb-2 p-2';
+    el.innerHTML = `<b>${p.nome}</b> <small>${p.departamento || ''}</small><br>${p.email || ''}<br>${p.telefone || ''}`;
+    container.appendChild(el);
+  });
+}
+
+async function loadCompromissos(){
+  const res = await api('compromissos');
+  if(res.error){ alert(res.error); return; }
+  const container = document.getElementById('compromissos-list');
+  container.innerHTML = '';
+  res.forEach(c=>{
+    const el = document.createElement('div');
+    el.className = 'card mb-2 p-2';
+    el.innerHTML = `<b>${c.titulo || c.tipo}</b> <small>${c.professor_nome}</small><br>${c.data_hora_inicio} → ${c.data_hora_fim}<br>Por: ${c.usuario_nome}<br>${c.descricao || ''}`;
+    container.appendChild(el);
+  });
+}
+
+document.getElementById('form-professor').addEventListener('submit', async (e)=>{
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  const body = {nome: fd.get('nome'), email: fd.get('email'), departamento: fd.get('departamento'), telefone: fd.get('telefone')};
+  const res = await api('professores', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+  if(res.id){ alert('Professor criado'); e.target.reset(); loadProfessores(); populateProfessorSelect(); } else alert(res.error || 'Erro');
+});
+
+async function populateProfessorSelect(){
+  const profs = await api('professores');
+  const sel = document.querySelector('select[name="professor_id"]');
+  sel.innerHTML = '';
+  profs.forEach(p=> sel.innerHTML += `<option value="${p.id}">${p.nome} (${p.departamento || ''})</option>`);
+}
+
+document.getElementById('form-compromisso').addEventListener('submit', async (e)=>{
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  const body = {
+    professor_id: fd.get('professor_id'),
+    tipo: fd.get('tipo'),
+    titulo: fd.get('titulo'),
+    data_hora_inicio: fd.get('data_hora_inicio'),
+    data_hora_fim: fd.get('data_hora_fim'),
+    descricao: fd.get('descricao')
+  };
+  const res = await api('compromissos', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+  if(res.id){ alert('Compromisso criado'); e.target.reset(); loadCompromissos(); } else alert(res.error || 'Erro');
+});
+
+// auto show if token exists
+if(localStorage.getItem('token')) showMain();
+</script>
+</body>
+</html>
